@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
+import BusinessCardUpload from "./BusinessCardUpload";
 
 export default async function ClientsPage() {
   const session = await auth();
@@ -41,7 +42,10 @@ export default async function ClientsPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-semibold">客戶管理</h2>
-        <span className="text-sm text-zinc-500">{clients.length} 位客戶</span>
+        <div className="flex items-center gap-4">
+          <BusinessCardUpload />
+          <span className="text-sm text-zinc-500">{clients.length} 位客戶</span>
+        </div>
       </div>
 
       {/* Quick add form */}
@@ -76,7 +80,10 @@ export default async function ClientsPage() {
                 <div>
                   <p className="font-medium">{client.name}</p>
                   <p className="text-sm text-zinc-500">
-                    {client.company ?? ""}{client.company && client.email ? " · " : ""}{client.email ?? ""}
+                    {client.company ?? ""}
+                    {client.position ? (client.company ? ` · ${client.position}` : client.position) : ""}
+                    {(client.company || client.position) && client.email ? " · " : ""}
+                    {client.email ?? ""}
                   </p>
                 </div>
               </div>

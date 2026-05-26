@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { sendGmailReply } from "@/server/integrations/gmail/sender";
 import GmailScanButton from "./GmailScanButton";
 
 export default async function InboxPage() {
@@ -19,10 +20,46 @@ export default async function InboxPage() {
 
   async function approveDraft(draftId: string, _formData: FormData) {
     "use server";
-    await db.aIDraft.update({
-      where: { id: draftId },
-      data: { status: "APPROVED", approvedAt: new Date() },
+    const session = await auth();
+    if (!session?.user?.id) return;
+
+    const draft = await db.aIDraft.findUnique({
+      where: { id: draftId, userId: session.user.id },
+      include: { client: true },
     });
+    if (!draft) return;
+
+    const isEmail =
+      draft.type === "EMAIL_REPLY" || draft.type === "EMAIL_FOLLOWUP";
+
+    if (isEmail) {
+      const ctx = draft.context as Record<string, string>;
+      try {
+        await sendGmailReply(session.user.id, {
+          to: ctx.fromEmail ?? draft.client?.email ?? "",
+          subject: draft.subject ?? "Re: (no subject)",
+          body: draft.content,
+          gmailMessageId: ctx.gmailId,
+        });
+        await db.aIDraft.update({
+          where: { id: draftId },
+          data: { status: "SENT", sentAt: new Date() },
+        });
+      } catch (err: any) {
+        console.error("[approveDraft] Gmail send failed:", err.message);
+        // Fall back to APPROVED so the draft is not left pending
+        await db.aIDraft.update({
+          where: { id: draftId },
+          data: { status: "APPROVED", approvedAt: new Date() },
+        });
+      }
+    } else {
+      await db.aIDraft.update({
+        where: { id: draftId },
+        data: { status: "APPROVED", approvedAt: new Date() },
+      });
+    }
+
     revalidatePath("/inbox");
     revalidatePath("/");
   }
@@ -106,7 +143,9 @@ export default async function InboxPage() {
               <div className="flex gap-2">
                 <form action={approveDraft.bind(null, draft.id)}>
                   <button className="px-4 py-2 bg-green-600 hover:bg-green-500 text-white text-sm font-medium rounded-lg transition-colors">
-                    ✅ 核准送出
+                    {draft.type === "EMAIL_REPLY" || draft.type === "EMAIL_FOLLOWUP"
+                      ? "✉️ 核准送出"
+                      : "✅ 核准"}
                   </button>
                 </form>
                 <form action={rejectDraft.bind(null, draft.id)}>
@@ -128,11 +167,15 @@ export default async function InboxPage() {
               <div key={draft.id} className="flex items-center justify-between bg-zinc-900/50 border border-zinc-800/50 rounded-lg px-4 py-3">
                 <span className="text-sm text-zinc-400">{draft.subject ?? draft.type}</span>
                 <span className={`text-xs px-2 py-0.5 rounded-full ${
-                  draft.status === "SENT" || draft.status === "APPROVED" || draft.status === "EDITED"
+                  draft.status === "SENT" || draft.status === "APPROVED"
                     ? "bg-green-500/10 text-green-400"
                     : "bg-red-500/10 text-red-400"
                 }`}>
-                  {draft.status}
+                  {draft.status === "SENT"
+                    ? "✉️ SENT"
+                    : draft.status === "APPROVED"
+                    ? "✅ APPROVED"
+                    : draft.status}
                 </span>
               </div>
             ))}
