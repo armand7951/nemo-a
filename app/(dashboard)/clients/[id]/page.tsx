@@ -43,7 +43,6 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       },
     });
     revalidatePath(`/clients/${client!.id}`);
-    revalidatePath("/inbox");
   }
 
   async function addMemory(formData: FormData) {
