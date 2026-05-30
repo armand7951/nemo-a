@@ -78,6 +78,7 @@ model Client {
   interactions Interaction[]
   projects     Project[]
   followUps    FollowUpSchedule[]
+  dialogues    Dialogue[]
 
   @@index([userId])
   @@index([lineUserId])
@@ -91,18 +92,18 @@ enum ClientStatus {
 }
 
 model Memory {
-  id         String     @id @default(cuid())
+  id         String                       @id @default(cuid())
   userId     String
   clientId   String?
   type       MemoryType
-  content    String     @db.Text
+  content    String                       @db.Text
   summary    String?
   embedding  Unsupported("vector(1024)")?
   source     String?
   sourceRef  String?
-  importance Int        @default(5)
+  importance Int                          @default(5)
   tags       String[]
-  createdAt  DateTime   @default(now())
+  createdAt  DateTime                     @default(now())
 
   client Client? @relation(fields: [clientId], references: [id])
 
@@ -240,15 +241,15 @@ model Workflow {
 }
 
 model WorkflowRun {
-  id          String    @id @default(cuid())
-  workflowId  String
-  employeeId  String?
-  status      RunStatus @default(RUNNING)
-  input       Json      @default("{}")
-  output      Json      @default("{}")
-  error       String?
-  startedAt   DateTime  @default(now())
-  finishedAt  DateTime?
+  id         String    @id @default(cuid())
+  workflowId String
+  employeeId String?
+  status     RunStatus @default(RUNNING)
+  input      Json      @default("{}")
+  output     Json      @default("{}")
+  error      String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
 
   workflow Workflow    @relation(fields: [workflowId], references: [id])
   employee AIEmployee? @relation(fields: [employeeId], references: [id])
@@ -331,5 +332,58 @@ model FollowUpSchedule {
 
   @@index([userId])
   @@index([dueAt])
+  @@index([status])
+}
+
+model Dialogue {
+  id           String   @id @default(cuid())
+  token        String   @unique
+  clientId     String?
+  channel      String   @default("web")
+  externalId   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  lastActiveAt DateTime @default(now())
+
+  client    Client?           @relation(fields: [clientId], references: [id])
+  messages  DialogueMessage[]
+  decisions Decision[]
+
+  @@index([clientId])
+  @@index([channel])
+}
+
+model DialogueMessage {
+  id            String   @id @default(cuid())
+  dialogueId    String
+  role          String
+  content       String   @db.Text
+  channel       String?
+  ruleTriggered Int?
+  ruleName      String?
+  escalated     Boolean  @default(false)
+  fromArmand    Boolean  @default(false)
+  ts            DateTime @default(now())
+
+  dialogue Dialogue @relation(fields: [dialogueId], references: [id], onDelete: Cascade)
+
+  @@index([dialogueId, ts])
+}
+
+model Decision {
+  id            String    @id @default(cuid())
+  escId         String    @unique
+  dialogueId    String
+  ruleTriggered Int
+  ruleName      String
+  clientMessage String    @db.Text
+  status        String    @default("pending")
+  decision      String?   @db.Text
+  resolvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  dialogue Dialogue @relation(fields: [dialogueId], references: [id], onDelete: Cascade)
+
+  @@index([dialogueId])
   @@index([status])
 }
