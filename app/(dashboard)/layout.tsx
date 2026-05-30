@@ -19,6 +19,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </div>
 
         <NavLink href="/" icon="⚡">Dashboard</NavLink>
+        <NavLink href="/cockpit" icon="🛰️">Cockpit</NavLink>
         <NavLink href="/decisions" icon="🛡️">PM 決策</NavLink>
         <NavLink href="/clients" icon="👥">客戶</NavLink>
         <NavLink href="/projects" icon="📋">案件</NavLink>
