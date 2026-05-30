@@ -5,6 +5,57 @@ import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { ProjectStage } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
+interface BridgeEscalation {
+  esc_id: string;
+  token: string;
+  client_name: string;
+  user_msg: string;
+  rule: number;
+  rule_name: string;
+  pm_brief: string;
+  created_at: string;
+  status: string;
+  action?: string;
+  armand_note?: string;
+  client_reply?: string;
+  resolved_at?: string;
+}
+
+const RULE_EMOJI: Record<string, string> = {
+  money: "💰", timeline: "📅", contract: "📜",
+  complaint: "😤", refund: "🚫", "first-contact": "👋",
+  nda: "🔐", unknown: "❓", "stakeholder-change": "👥",
+  competitor: "🏢", meeting: "🤝", portfolio: "📂",
+  referral: "🎁", "knowledge-gap": "📭",
+};
+
+async function fetchBridgeEscalations(clientName: string): Promise<BridgeEscalation[]> {
+  const PM_BRIDGE_URL = process.env.PM_BRIDGE_URL;
+  const PM_BRIDGE_SECRET = process.env.PM_BRIDGE_SECRET;
+  if (!PM_BRIDGE_URL || !PM_BRIDGE_SECRET) return [];
+  try {
+    const res = await fetch(`${PM_BRIDGE_URL}/pending`, {
+      headers: { Authorization: `Bearer ${PM_BRIDGE_SECRET}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const items = (data.items ?? []) as BridgeEscalation[];
+    // Filter by client_name (loose match — handles client_xxx token-based names)
+    return items.filter(
+      (e) =>
+        e.client_name === clientName ||
+        e.client_name?.includes(clientName) ||
+        clientName?.includes(e.client_name)
+    );
+  } catch {
+    return [];
+  }
+}
+
 const STAGE_CONFIG: Record<
   ProjectStage,
   { label: string; badge: string; ring: string }
@@ -130,6 +181,11 @@ export default async function ProjectDetailPage({
     },
   });
 
+  // PM v2 bridge escalations for this client (live from local bridge)
+  const escalations = await fetchBridgeEscalations(project.client.name);
+  const pendingEscalations = escalations.filter((e) => e.status === "pending");
+  const resolvedEscalations = escalations.filter((e) => e.status === "resolved");
+
   async function updateProjectStage(projectId: string, formData: FormData) {
     "use server";
     const sess = await auth();
@@ -246,6 +302,100 @@ export default async function ProjectDetailPage({
           )}
         </div>
       </div>
+
+      {/* PM Escalations for this client (HIGH visibility — top of page) */}
+      {(pendingEscalations.length > 0 || resolvedEscalations.length > 0) && (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
+            <h3 className="text-sm font-semibold text-zinc-200 flex items-center gap-2">
+              <span>🛡️</span> PM 決策事件
+              {pendingEscalations.length > 0 && (
+                <span className="text-xs bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full ml-1 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+                  {pendingEscalations.length} 個待決策
+                </span>
+              )}
+            </h3>
+            <span className="text-xs text-zinc-500">
+              共 {escalations.length} 筆 · {resolvedEscalations.length} 已處理
+            </span>
+          </div>
+          <div className="divide-y divide-zinc-800/60">
+            {[...pendingEscalations, ...resolvedEscalations].slice(0, 8).map((esc) => {
+              const isPending = esc.status === "pending";
+              const ruleEmoji = RULE_EMOJI[esc.rule_name] ?? "❓";
+              return (
+                <Link
+                  key={esc.esc_id}
+                  href={`/decisions/${esc.esc_id}`}
+                  className={`block px-5 py-4 hover:bg-zinc-800/40 transition-colors ${
+                    isPending ? "bg-red-500/5" : ""
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded-full ${
+                            isPending
+                              ? "bg-red-500/10 text-red-400 border border-red-500/20"
+                              : "bg-green-500/10 text-green-400 border border-green-500/20"
+                          }`}
+                        >
+                          {ruleEmoji} #{esc.rule} {esc.rule_name}
+                        </span>
+                        {isPending ? (
+                          <span className="text-xs text-amber-400 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                            待你決策
+                          </span>
+                        ) : (
+                          <span className="text-xs text-zinc-500">
+                            ✅ {esc.action ?? "已處理"}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-zinc-300 mt-1.5 line-clamp-1">
+                        💬 {esc.user_msg}
+                      </p>
+                      {!isPending && esc.client_reply && (
+                        <p className="text-xs text-green-400/80 mt-1 line-clamp-2">
+                          → {esc.client_reply}
+                        </p>
+                      )}
+                      {isPending && esc.pm_brief && (
+                        <p className="text-xs text-zinc-500 mt-1 line-clamp-1">
+                          💡 {esc.pm_brief}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-xs text-zinc-600 block">
+                        {new Date(esc.created_at).toLocaleString("zh-TW", {
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <span className="text-[10px] text-zinc-600 mt-1 block">
+                        {esc.esc_id.slice(0, 16)}
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+          {pendingEscalations.length > 0 && (
+            <div className="px-5 py-3 bg-zinc-900/80 border-t border-zinc-800 text-xs text-zinc-500">
+              💡 客戶在{" "}
+              <code className="bg-zinc-800 px-1 rounded">/chat/[token]</code>{" "}
+              對話時觸發升級。點任一筆進入決策頁。
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Interactions + Details */}

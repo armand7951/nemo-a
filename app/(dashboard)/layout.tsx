@@ -19,15 +19,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </div>
 
         <NavLink href="/" icon="⚡">Dashboard</NavLink>
-        <NavLink href="/inbox" icon="📥">Inbox</NavLink>
-        <NavLink href="/clients" icon="👥">Clients</NavLink>
-        <NavLink href="/projects" icon="📋">Projects</NavLink>
-        <NavLink href="/followups" icon="🔔">Follow-ups</NavLink>
-        <NavLink href="/employees" icon="🤖">AI Employees</NavLink>
-        <NavLink href="/workflows" icon="⚙️">Workflows</NavLink>
-        <NavLink href="/memory" icon="🧠">Memory</NavLink>
-        <NavLink href="/reports" icon="📊">Reports</NavLink>
-        <NavLink href="/settings/line" icon="💬">LINE 設定</NavLink>
+        <NavLink href="/decisions" icon="🛡️">PM 決策</NavLink>
+        <NavLink href="/clients" icon="👥">客戶</NavLink>
+        <NavLink href="/projects" icon="📋">案件</NavLink>
+        <NavLink href="/memory" icon="🧠">記憶庫</NavLink>
 
         <div className="mt-auto pt-4 border-t border-zinc-800">
           <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg">
