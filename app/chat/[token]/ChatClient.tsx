@@ -32,24 +32,51 @@ export default function ChatClient({ token }: { token: string }) {
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Load history from localStorage (per token)
+  // Load history: server first (cross-device), fall back to localStorage
   useEffect(() => {
-    const saved = localStorage.getItem(`nemoclaw-chat-${token}`);
-    if (saved) {
+    let cancelled = false;
+
+    async function loadHistory() {
       try {
-        setMessages(JSON.parse(saved));
-      } catch {}
-    } else {
-      // Initial greeting from PM
-      setMessages([
-        {
-          role: "assistant",
-          content:
-            "您好！我是 Armand 的 AI 助理。請問我可以怎麼稱呼您？以及今天想了解什麼呢？",
-          ts: Date.now(),
-        },
-      ]);
+        const res = await fetch(`/api/history/${encodeURIComponent(token)}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { messages: Message[] };
+          if (!cancelled && data.messages && data.messages.length > 0) {
+            setMessages(data.messages);
+            return;
+          }
+        }
+      } catch {
+        // fall through to localStorage
+      }
+
+      if (cancelled) return;
+
+      const saved = localStorage.getItem(`nemoclaw-chat-${token}`);
+      if (saved) {
+        try {
+          setMessages(JSON.parse(saved));
+        } catch {}
+      } else {
+        // Initial greeting from PM
+        setMessages([
+          {
+            role: "assistant",
+            content:
+              "您好！我是 Armand 的 AI 助理。請問我可以怎麼稱呼您？以及今天想了解什麼呢？",
+            ts: Date.now(),
+          },
+        ]);
+      }
     }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
   }, [token]);
 
   // Save to localStorage
